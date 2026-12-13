@@ -84,8 +84,8 @@ def build_table(
                 {
                     "銘柄名": name,
                     "コード": stock.code,
-                    "終値（円）": "取得できませんでした",
-                    "前日比（円）": "―",
+                    "終値": "取得できませんでした",
+                    "前日比": "―",
                     "前日比（%）": "―",
                     "出来高（株）": "―",
                     "出来高 前日比（%）": "―",
@@ -100,8 +100,8 @@ def build_table(
             {
                 "銘柄名": name,
                 "コード": stock.code,
-                "終値（円）": format_number(summary["close"]),
-                "前日比（円）": format_signed(summary["change"]),
+                "終値": stock.format_price(summary["close"]),
+                "前日比": stock.format_change(summary["change"]),
                 "前日比（%）": format_signed(summary["change_pct"], decimals=2, suffix="%"),
                 "出来高（株）": format_number(summary["volume"]),
                 "出来高 前日比（%）": format_signed(
@@ -140,7 +140,7 @@ def show_chart(stock: Stock, df: pd.DataFrame) -> None:
     # 日付だけのインデックスにして見やすくする
     chart_df.index = pd.to_datetime(chart_df.index).tz_localize(None)
 
-    st.caption("終値と移動平均（25日・75日）")
+    st.caption(f"終値と移動平均（25日・75日）／単位: {stock.currency_label}")
     st.line_chart(chart_df[["Close", "MA25", "MA75"]])
 
     if "Volume" in chart_df.columns:
@@ -173,9 +173,10 @@ def show_news_section(
 
     for department, label in DEPARTMENTS.items():
         dept_stocks = [s for s in stocks if s.department == department]
-        if not dept_stocks:
-            continue
         st.subheader(label)
+        if not dept_stocks:
+            st.write("銘柄が登録されていません。")
+            continue
         for stock in dept_stocks:
             disclosures = (
                 disclosures_by_code.get(stock.code, [])
@@ -193,7 +194,9 @@ def show_news_section(
                 header += f"　🆕 新着{recent_count}件"
             with st.expander(header, expanded=recent_count > 0):
                 st.markdown("**適時開示（TDnet）**")
-                if disclosures is None:
+                if not stock.is_japanese:
+                    st.write("米国株のため、TDnet適時開示の対象外です。")
+                elif disclosures is None:
                     st.write("取得できませんでした。時間をおいて再度お試しください。")
                 elif not disclosures:
                     st.write("直近の適時開示はありませんでした。")
@@ -261,9 +264,10 @@ def main() -> None:
 
     for department, label in DEPARTMENTS.items():
         dept_stocks = [s for s in stocks if s.department == department]
-        if not dept_stocks:
-            continue
         st.header(label)
+        if not dept_stocks:
+            st.info("銘柄が登録されていません。config/watchlist.yaml で追加できます。")
+            continue
         st.dataframe(
             build_table(dept_stocks, histories, alert_codes=alert_codes),
             width='stretch',

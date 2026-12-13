@@ -89,11 +89,13 @@ def build_report(
     # --- 部門ごとの一覧 ---
     for department, label in DEPARTMENTS.items():
         dept_stocks = [s for s in stocks if s.department == department]
-        if not dept_stocks:
-            continue
         lines.append(f"## {label}")
         lines.append("")
-        lines.append("| 銘柄 | 終値（円） | 前日比 | 出来高（株） | 日付 |")
+        if not dept_stocks:
+            lines.append("銘柄が登録されていません。")
+            lines.append("")
+            continue
+        lines.append("| 銘柄 | 終値 | 前日比 | 出来高（株） | 日付 |")
         lines.append("|---|---:|---:|---:|---|")
         for stock in dept_stocks:
             summary = summaries.get(stock.code)
@@ -104,12 +106,12 @@ def build_report(
                 )
                 continue
             change = (
-                f"{_fmt_signed(summary['change'])}円"
+                f"{stock.format_change(summary['change'])}"
                 f"（{_fmt_signed(summary['change_pct'], decimals=2, suffix='%')}）"
             )
             lines.append(
                 f"| {mark}{stock.name}（{stock.code}） "
-                f"| {_fmt_number(summary['close'])} "
+                f"| {stock.format_price(summary['close'])} "
                 f"| {change} "
                 f"| {_fmt_number(summary['volume'])} "
                 f"| {_date_text(summary['date'])} |"
@@ -168,10 +170,13 @@ def collect_and_build(config: AlertConfig | None = None, now: datetime | None = 
     config = config or load_alert_config()
     codes = tuple(s.code for s in stocks)
 
-    with ThreadPoolExecutor(max_workers=min(len(codes), 8)) as executor:
-        histories = dict(
-            zip(codes, executor.map(lambda c: fetch_history(c, period="6mo"), codes))
-        )
+    if codes:
+        with ThreadPoolExecutor(max_workers=min(len(codes), 8)) as executor:
+            histories = dict(
+                zip(codes, executor.map(lambda c: fetch_history(c, period="6mo"), codes))
+            )
+    else:
+        histories = {}
     news_by_code = fetch_all_news(codes, limit=10)
     disclosures_by_code = fetch_disclosures(codes, limit=300)
     alerts = evaluate_all_alerts(

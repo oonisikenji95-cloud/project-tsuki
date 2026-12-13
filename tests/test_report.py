@@ -134,3 +134,26 @@ def test_main_sends_when_configured(capsys):
     ) as mock_send, patch("report.load_env_file"):
         assert main([]) == 0
     mock_send.assert_called_once_with("まとめ本文\n")
+
+
+def test_build_report_us_stock_and_empty_scout():
+    stocks = [
+        Stock(name="エヌビディア", code="NVDA", department="jissen"),
+        Stock(name="ノースサンド", code="446A", department="jissen"),
+    ]
+    histories = {
+        "NVDA": make_df([120.0, 127.53], [1000000, 1200000]),
+        "446A": make_df([3165.0, 2887.0], [10000, 30000]),
+    }
+    text = build_report(
+        stocks, histories, news_by_code={}, disclosures_by_code={"NVDA": [], "446A": []},
+        alerts=[], now=NOW,
+    )
+
+    # 米国株はドル表示（小数2桁）、日本株は円表示
+    assert "127.53ドル" in text
+    assert "+7.53ドル" in text
+    assert "2,887円" in text
+    # スカウト部門が空でも部門見出しと空表示が出て、落ちない
+    assert "## スカウト部門" in text
+    assert "銘柄が登録されていません" in text

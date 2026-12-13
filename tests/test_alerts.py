@@ -142,3 +142,11 @@ def test_evaluate_all_alerts():
         [STOCK, other], histories, disclosures_by_code={}, config=AlertConfig(), now=NOW
     )
     assert [a.code for a in alerts] == ["1234"]
+
+
+def test_price_move_us_stock_dollar_display():
+    us = Stock(name="エヌビディア", code="NVDA", department="jissen")
+    alerts = evaluate_alerts(us, make_df([100.0, 110.0]), config=AlertConfig(), now=NOW)
+    alert = next(a for a in alerts if a.kind == "price_move")
+    assert "110.00ドル" in alert.message
+    assert "円" not in alert.message

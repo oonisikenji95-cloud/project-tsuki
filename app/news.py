@@ -13,8 +13,15 @@ from __future__ import annotations
 
 import json
 import urllib.request
+import sys
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+# data.py（同じ app/ 配下）を読み込めるようにする
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from data import is_japanese_code, ticker_for  # noqa: E402
 
 JST = timezone(timedelta(hours=9))
 
@@ -135,7 +142,7 @@ def fetch_news(code: str, limit: int = 10) -> list[NewsItem] | None:
     import yfinance as yf
 
     try:
-        ticker = yf.Ticker(f"{code}.T")
+        ticker = yf.Ticker(ticker_for(code))
         if hasattr(ticker, "get_news"):
             raw = ticker.get_news(count=limit)
         else:
@@ -197,12 +204,18 @@ def fetch_disclosures(
 ) -> dict[str, list[NewsItem]] | None:
     """複数銘柄の適時開示を1リクエストで取得し、銘柄コードごとに分ける。
 
-    失敗時は None。成功時は全銘柄分のキーを持つ辞書（0件は空リスト）。
+    TDnet は日本株のみが対象のため、米国株（NVDA 等）は取得をスキップし
+    空リストを返す（エラーにはしない）。
+    日本株の取得に失敗した場合は None。成功時は全銘柄分のキーを持つ辞書
+    （0件・対象外は空リスト）。
     アクセス頻度に配慮し、呼び出し側でキャッシュすること。
     """
     if not codes:
         return {}
-    key = "-".join(codes)
+    japanese_codes = [code for code in codes if is_japanese_code(code)]
+    if not japanese_codes:
+        return {code: [] for code in codes}
+    key = "-".join(japanese_codes)
     url = f"{TDNET_API_BASE}/{key}.json2?limit={int(limit)}"
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     try:

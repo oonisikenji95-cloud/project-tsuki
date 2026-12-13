@@ -129,7 +129,7 @@ def evaluate_alerts(
                     add(
                         "price_move",
                         f"株価が前日比 {change_pct:+.2f}% と大きく{direction}しています"
-                        f"（終値 {close:,.0f}円）",
+                        f"（終値 {stock.format_price(close)}）",
                         {"close": close, "change_pct": change_pct},
                     )
 
@@ -167,14 +167,14 @@ def evaluate_alerts(
                 add(
                     "ma_cross_up",
                     f"終値が{ma_days}日移動平均線を上抜けしました"
-                    f"（終値 {close:,.0f}円 / MA{ma_days} {ma_latest:,.0f}円）",
+                    f"（終値 {stock.format_price(close)} / MA{ma_days} {stock.format_price(ma_latest)}）",
                     {"close": close, "ma": ma_latest},
                 )
             elif prev_close >= ma_prev and close < ma_latest:
                 add(
                     "ma_cross_down",
                     f"終値が{ma_days}日移動平均線を下抜けしました"
-                    f"（終値 {close:,.0f}円 / MA{ma_days} {ma_latest:,.0f}円）",
+                    f"（終値 {stock.format_price(close)} / MA{ma_days} {stock.format_price(ma_latest)}）",
                     {"close": close, "ma": ma_latest},
                 )
 

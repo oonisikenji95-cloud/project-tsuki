@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -23,6 +24,29 @@ DEPARTMENTS = {
 }
 
 
+# 日本株の証券コード: 数字で始まる4文字（446A / 278A のような英字入りも含む）
+_JAPANESE_CODE_RE = re.compile(r"^[0-9][0-9A-Z]{3}$")
+
+
+def is_japanese_code(code: str) -> bool:
+    """日本株（東証）の証券コードかどうか。
+
+    NVDA のような英字ティッカーは米国株として扱う。
+    """
+    return bool(_JAPANESE_CODE_RE.match(str(code).strip().upper()))
+
+
+def ticker_for(code: str) -> str:
+    """yfinance 用ティッカー（日本株は .T を付け、米国株はそのまま）。"""
+    code = str(code).strip()
+    return f"{code}.T" if is_japanese_code(code) else code
+
+
+def currency_for(code: str) -> str:
+    """通貨コード（日本株は JPY、米国株は USD）。"""
+    return "JPY" if is_japanese_code(code) else "USD"
+
+
 @dataclass
 class Stock:
     """監視銘柄1件。"""
@@ -32,9 +56,48 @@ class Stock:
     department: str  # "jissen" or "scout"
 
     @property
+    def is_japanese(self) -> bool:
+        """日本株かどうか（False なら米国株）。"""
+        return is_japanese_code(self.code)
+
+    @property
     def ticker(self) -> str:
         """yfinance 用ティッカー（東証は .T を付ける）。"""
-        return f"{self.code}.T"
+        return ticker_for(self.code)
+
+    @property
+    def currency(self) -> str:
+        """通貨コード（"JPY" or "USD"）。"""
+        return currency_for(self.code)
+
+    @property
+    def currency_label(self) -> str:
+        """表示用の通貨単位（"円" or "ドル"）。"""
+        return "円" if self.is_japanese else "ドル"
+
+    @property
+    def price_decimals(self) -> int:
+        """価格表示の小数桁数（円は0桁、ドルは2桁）。"""
+        return 0 if self.is_japanese else 2
+
+    def _decimals_for(self, value) -> int:
+        # ETF（1579等）のように円でも小数になる銘柄は、小数1桁まで表示する
+        if self.is_japanese and float(value) % 1 != 0:
+            return 1
+        return self.price_decimals
+
+    def format_price(self, value) -> str:
+        """終値などを通貨単位付きで表示する（例: 2,887円 / 127.53ドル）。"""
+        if value is None:
+            return "―"
+        return f"{value:,.{self._decimals_for(value)}f}{self.currency_label}"
+
+    def format_change(self, value) -> str:
+        """前日比（金額）を符号・通貨単位付きで表示する。"""
+        if value is None:
+            return "―"
+        sign = "+" if value > 0 else ""
+        return f"{sign}{value:,.{self._decimals_for(value)}f}{self.currency_label}"
 
 
 def load_watchlist(path: Path | str = DEFAULT_WATCHLIST_PATH) -> list[Stock]:
@@ -64,7 +127,7 @@ def fetch_history(code: str, period: str = "6mo") -> pd.DataFrame:
     import yfinance as yf  # 起動を速くするため、使うときに読み込む
 
     try:
-        ticker = yf.Ticker(f"{code}.T")
+        ticker = yf.Ticker(ticker_for(code))
         df = ticker.history(period=period, interval="1d", auto_adjust=False)
     except Exception:
         return pd.DataFrame()

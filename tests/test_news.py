@@ -221,3 +221,45 @@ def test_fetch_disclosures_failure_returns_none():
 
 def test_fetch_disclosures_no_codes():
     assert fetch_disclosures([]) == {}
+
+
+def test_fetch_news_us_stock_mock():
+    mock_ticker = MagicMock()
+    mock_ticker.get_news.return_value = [
+        {
+            "content": {
+                "title": "NVIDIA news",
+                "pubDate": "2026-12-12T00:00:00Z",
+                "provider": {"displayName": "Mock"},
+                "canonicalUrl": {"url": "https://example.com/nvda"},
+            }
+        }
+    ]
+    with patch("yfinance.Ticker", return_value=mock_ticker) as mock_cls:
+        items = fetch_news("NVDA")
+
+    mock_cls.assert_called_once_with("NVDA")  # 米国株は .T を付けない
+    assert len(items) == 1
+    assert items[0].code == "NVDA"
+
+
+def test_fetch_disclosures_skips_us_stock():
+    with patch(
+        "news.urllib.request.urlopen", return_value=_mock_urlopen(TDNET_PAYLOAD)
+    ) as mock_open:
+        grouped = fetch_disclosures(["446A", "NVDA"])
+
+    # TDnet へは日本株だけを問い合わせ、NVDA は空リストでエラーにしない
+    request = mock_open.call_args[0][0]
+    assert "446A" in request.full_url
+    assert "NVDA" not in request.full_url
+    assert len(grouped["446A"]) == 1
+    assert grouped["NVDA"] == []
+
+
+def test_fetch_disclosures_us_stock_only_no_request():
+    with patch("news.urllib.request.urlopen") as mock_open:
+        grouped = fetch_disclosures(["NVDA"])
+
+    mock_open.assert_not_called()
+    assert grouped == {"NVDA": []}

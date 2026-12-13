@@ -13,7 +13,16 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
 
-from data import Stock, add_moving_averages, fetch_history, load_watchlist, summarize
+from data import (
+    Stock,
+    add_moving_averages,
+    currency_for,
+    fetch_history,
+    is_japanese_code,
+    load_watchlist,
+    summarize,
+    ticker_for,
+)
 
 
 def make_df(closes, volumes=None):
@@ -40,14 +49,43 @@ def test_load_watchlist_departments():
     jissen = [s for s in stocks if s.department == "jissen"]
     scout = [s for s in stocks if s.department == "scout"]
 
-    assert [s.code for s in jissen] == ["446A", "3778", "9434"]
-    assert [s.code for s in scout] == ["1969", "3153", "278A", "3968"]
-    # テラドローンがスカウト部門に入っていること
-    assert any(s.name == "テラドローン" for s in scout)
+    assert [s.code for s in jissen] == [
+        "446A", "6532", "1579", "3778", "4755", "7011", "7012", "9984", "NVDA",
+    ]
+    # スカウト部門は一旦リセットして空
+    assert scout == []
+    # 1579 はETF（日経平均ダブルインバース）、NVDA は米国株
+    assert any(s.name == "日経平均ダブルインバース" and s.code == "1579" for s in jissen)
+    assert any(s.name == "エヌビディア" and s.code == "NVDA" for s in jissen)
 
 
 def test_stock_ticker():
     assert Stock(name="テスト", code="446A", department="jissen").ticker == "446A.T"
+    assert Stock(name="テスト", code="1579", department="jissen").ticker == "1579.T"
+    # 米国株は .T を付けない
+    assert Stock(name="エヌビディア", code="NVDA", department="jissen").ticker == "NVDA"
+
+
+def test_japanese_code_and_currency():
+    assert is_japanese_code("446A") is True
+    assert is_japanese_code("1579") is True
+    assert is_japanese_code("NVDA") is False
+    assert ticker_for("9984") == "9984.T"
+    assert ticker_for("NVDA") == "NVDA"
+    assert currency_for("9984") == "JPY"
+    assert currency_for("NVDA") == "USD"
+
+    jp = Stock(name="テスト", code="9984", department="jissen")
+    us = Stock(name="エヌビディア", code="NVDA", department="jissen")
+    assert jp.is_japanese is True and jp.currency_label == "円"
+    assert us.is_japanese is False and us.currency_label == "ドル"
+    assert jp.format_price(2887) == "2,887円"
+    assert jp.format_change(-278) == "-278円"
+    assert us.format_price(127.53) == "127.53ドル"
+    assert us.format_change(1.2) == "+1.20ドル"
+    assert us.format_price(None) == "―"
+    # ETFのように円で小数になる価格は小数1桁まで表示
+    assert jp.format_price(554.2) == "554.2円"
 
 
 # --- 集計 ---
@@ -130,3 +168,15 @@ def test_fetch_history_empty_result():
     with patch("yfinance.Ticker", return_value=mock_ticker):
         result = fetch_history("9999")
     assert result.empty
+
+
+def test_fetch_history_us_stock_mock():
+    fake_df = make_df([120.0, 127.53])
+    mock_ticker = MagicMock()
+    mock_ticker.history.return_value = fake_df
+
+    with patch("yfinance.Ticker", return_value=mock_ticker) as mock_cls:
+        result = fetch_history("NVDA")
+
+    mock_cls.assert_called_once_with("NVDA")  # .T を付けない
+    assert result["Close"].iloc[-1] == 127.53
