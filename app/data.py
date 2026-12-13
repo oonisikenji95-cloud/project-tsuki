@@ -118,17 +118,20 @@ def load_watchlist(path: Path | str = DEFAULT_WATCHLIST_PATH) -> list[Stock]:
     return stocks
 
 
-def fetch_history(code: str, period: str = "6mo") -> pd.DataFrame:
+def fetch_history(
+    code: str, period: str = "6mo", auto_adjust: bool = False
+) -> pd.DataFrame:
     """日足データを取得する。
 
     取得できない場合は例外を投げず、空の DataFrame を返す。
     戻り値の列: Open, High, Low, Close, Volume（インデックスは日付）
+    auto_adjust=True の場合は分割・配当調整済み価格を返す（バックテスト用）。
     """
     import yfinance as yf  # 起動を速くするため、使うときに読み込む
 
     try:
         ticker = yf.Ticker(ticker_for(code))
-        df = ticker.history(period=period, interval="1d", auto_adjust=False)
+        df = ticker.history(period=period, interval="1d", auto_adjust=auto_adjust)
     except Exception:
         return pd.DataFrame()
 

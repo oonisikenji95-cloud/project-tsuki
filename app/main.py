@@ -1,8 +1,8 @@
-"""Project 月 ダッシュボード（第4段階）。
+"""Project 月 ダッシュボード（第5段階）。
 
 朝に前日のまとめを見るための画面です。
 出来高急増・大きな値動き・移動平均線の抜け・直近の適時開示を警告として表示し、
-日足指標から売買シグナル（参考判定、発注なし）を表示します。
+日足指標から売買シグナル（参考判定、発注なし）と、そのバックテストを表示します。
 実戦部門・スカウト部門ごとに、監視銘柄の終値・前日比・出来高を一覧表示します。
 銘柄を選ぶと日足チャート（終値＋移動平均、出来高）を表示します。
 あわせて、銘柄ごとのニュースと適時開示（TDnet）の見出しも表示します。
@@ -21,6 +21,7 @@ import streamlit as st
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from alerts import Alert, evaluate_all_alerts, load_alert_config
+from backtest import build_markdown, load_backtest_config, run_backtest
 from data import DEPARTMENTS, Stock, add_moving_averages, fetch_history, load_watchlist, summarize
 from news import NewsItem, fetch_all_news, fetch_disclosures
 from signals import Signal, evaluate_all_signals, load_signal_config
@@ -41,6 +42,20 @@ def get_all_histories(codes: tuple[str, ...]) -> dict[str, pd.DataFrame]:
 
     with ThreadPoolExecutor(max_workers=min(len(codes), 8)) as executor:
         results = executor.map(lambda code: fetch_history(code, period="6mo"), codes)
+    return dict(zip(codes, results))
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def get_backtest_histories(
+    codes: tuple[str, ...], period: str
+) -> dict[str, pd.DataFrame]:
+    """バックテスト用の調整済み日足を並行取得する（1時間キャッシュ）。"""
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(max_workers=min(len(codes), 8)) as executor:
+        results = executor.map(
+            lambda code: fetch_history(code, period=period, auto_adjust=True), codes
+        )
     return dict(zip(codes, results))
 
 
@@ -164,6 +179,35 @@ def show_signals_section(signals: list[Signal]) -> None:
             )
             for reason in signal.reasons:
                 st.markdown(f"- {reason}")
+
+
+def show_backtest_section(stocks: list[Stock]) -> None:
+    """売買シグナルのバックテストを、ボタン操作で実行して表示する。"""
+    st.header("🧪 売買シグナル バックテスト")
+    config = load_backtest_config()
+    st.caption(
+        f"過去{config.period}の調整済み日足で、各日のシグナルを先読みなしで再計算します。"
+        "売買は翌営業日の始値、売買コストは1回あたり"
+        f"{config.transaction_cost_bps:.0f}bpsを想定します。"
+        "計算に少し時間がかかるため、ボタンを押したときだけ実行します。"
+    )
+    if st.button("バックテストを実行"):
+        codes = tuple(stock.code for stock in stocks)
+        with st.spinner("バックテストを実行しています…"):
+            histories = get_backtest_histories(codes, config.period)
+            result = run_backtest(
+                stocks,
+                histories,
+                config=config,
+                signal_config=load_signal_config(),
+            )
+            st.session_state["backtest_markdown"] = build_markdown(result, stocks)
+
+    markdown = st.session_state.get("backtest_markdown")
+    if markdown:
+        st.markdown(markdown)
+    else:
+        st.info("まだ実行していません。コマンドでは `python -m app.backtest` でも実行できます。")
 
 
 def show_chart(stock: Stock, df: pd.DataFrame) -> None:
@@ -328,7 +372,12 @@ def main() -> None:
 
     show_news_section(stocks, news_by_code, disclosures_by_code)
 
-    st.caption("Project Tsuki - 第4段階（前日まとめ＋ニュース・適時開示＋警告＋売買シグナル）")
+    show_backtest_section(stocks)
+
+    st.caption(
+        "Project Tsuki - 第5段階（前日まとめ＋ニュース・適時開示＋警告＋"
+        "売買シグナル＋バックテスト）"
+    )
 
 
 if __name__ == "__main__":
