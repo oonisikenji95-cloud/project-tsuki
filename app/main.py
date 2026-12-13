@@ -1,7 +1,8 @@
-"""Project 月 ダッシュボード（第2段階）。
+"""Project 月 ダッシュボード（第3段階）。
 
 朝に前日のまとめを見るための画面です。
-実戦部門・スカウト部門ごとに、監視銘柄の終値・前日比・出来高を一覧表示し、
+出来高急増・大きな値動き・移動平均線の抜け・直近の適時開示を警告として表示し、
+実戦部門・スカウト部門ごとに、監視銘柄の終値・前日比・出来高を一覧表示します。
 銘柄を選ぶと日足チャート（終値＋移動平均、出来高）を表示します。
 あわせて、銘柄ごとのニュースと適時開示（TDnet）の見出しも表示します。
 
@@ -18,6 +19,7 @@ import streamlit as st
 # app/data.py を読み込めるようにする
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from alerts import Alert, evaluate_all_alerts, load_alert_config
 from data import DEPARTMENTS, Stock, add_moving_averages, fetch_history, load_watchlist, summarize
 from news import NewsItem, fetch_all_news, fetch_disclosures
 
@@ -66,15 +68,21 @@ def format_signed(value, decimals=0, suffix=""):
     return f"{sign}{value:,.{decimals}f}{suffix}"
 
 
-def build_table(stocks: list[Stock], histories: dict[str, pd.DataFrame]) -> pd.DataFrame:
+def build_table(
+    stocks: list[Stock],
+    histories: dict[str, pd.DataFrame],
+    alert_codes: set[str] | None = None,
+) -> pd.DataFrame:
     """部門ごとの一覧表を作る。取得できなかった銘柄も行として残す。"""
+    alert_codes = alert_codes or set()
     rows = []
     for stock in stocks:
         summary = summarize(histories.get(stock.code, pd.DataFrame()))
+        name = f"⚠️ {stock.name}" if stock.code in alert_codes else stock.name
         if summary is None:
             rows.append(
                 {
-                    "銘柄名": stock.name,
+                    "銘柄名": name,
                     "コード": stock.code,
                     "終値（円）": "取得できませんでした",
                     "前日比（円）": "―",
@@ -90,7 +98,7 @@ def build_table(stocks: list[Stock], histories: dict[str, pd.DataFrame]) -> pd.D
         date_text = date.strftime("%Y-%m-%d") if hasattr(date, "strftime") else str(date)
         rows.append(
             {
-                "銘柄名": stock.name,
+                "銘柄名": name,
                 "コード": stock.code,
                 "終値（円）": format_number(summary["close"]),
                 "前日比（円）": format_signed(summary["change"]),
@@ -103,6 +111,21 @@ def build_table(stocks: list[Stock], histories: dict[str, pd.DataFrame]) -> pd.D
             }
         )
     return pd.DataFrame(rows)
+
+
+def show_alerts_section(alerts: list[Alert]) -> None:
+    """警告欄を表示する（警告がある銘柄を目立たせる）。"""
+    st.header("⚠️ 警告")
+    st.caption(
+        "出来高急増・大きな値動き・移動平均線の上抜け／下抜け・直近の適時開示を"
+        "自動判定しています。しきい値は config/alerts.yaml で変更できます。"
+    )
+    if not alerts:
+        st.success("警告はありませんでした。")
+        return
+    for alert in alerts:
+        dept = DEPARTMENTS.get(alert.department, alert.department)
+        st.warning(f"**{alert.name}（{alert.code}／{dept}）**: {alert.message}")
 
 
 def show_chart(stock: Stock, df: pd.DataFrame) -> None:
@@ -222,13 +245,27 @@ def main() -> None:
         )
         st.info(f"表示している終値は {date_text} のものです（銘柄により異なる場合があります）。")
 
+    codes = tuple(stock.code for stock in stocks)
+    with st.spinner("ニュース・適時開示を取得しています…"):
+        news_by_code = get_all_news(codes)
+        disclosures_by_code = get_disclosures(codes)
+
+    alerts = evaluate_all_alerts(
+        stocks,
+        histories,
+        disclosures_by_code=disclosures_by_code,
+        config=load_alert_config(),
+    )
+    show_alerts_section(alerts)
+    alert_codes = {a.code for a in alerts}
+
     for department, label in DEPARTMENTS.items():
         dept_stocks = [s for s in stocks if s.department == department]
         if not dept_stocks:
             continue
         st.header(label)
         st.dataframe(
-            build_table(dept_stocks, histories),
+            build_table(dept_stocks, histories, alert_codes=alert_codes),
             width='stretch',
             hide_index=True,
         )
@@ -239,13 +276,9 @@ def main() -> None:
     selected = stocks[labels.index(selected_label)]
     show_chart(selected, histories.get(selected.code, pd.DataFrame()))
 
-    codes = tuple(stock.code for stock in stocks)
-    with st.spinner("ニュース・適時開示を取得しています…"):
-        news_by_code = get_all_news(codes)
-        disclosures_by_code = get_disclosures(codes)
     show_news_section(stocks, news_by_code, disclosures_by_code)
 
-    st.caption("Project Tsuki - 第2段階（前日まとめ＋ニュース・適時開示）")
+    st.caption("Project Tsuki - 第3段階（前日まとめ＋ニュース・適時開示＋警告）")
 
 
 if __name__ == "__main__":

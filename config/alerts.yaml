@@ -1,0 +1,17 @@
+# Project 月 警告（アラート）のしきい値設定
+# 数値を変えると、警告が出る条件が変わります。
+# ※このリポジトリは公開設定です。個人情報やトークンは書かないでください。
+
+# 出来高急増: 最新日の出来高が、直近 volume_average_days 日平均の
+# volume_surge_ratio 倍以上になったら警告
+volume_surge_ratio: 2.0
+volume_average_days: 20
+
+# 株価の大きな変動: 前日比の絶対値が price_change_pct %以上なら警告
+price_change_pct: 5.0
+
+# 移動平均線: 終値が ma_days 日移動平均線を上抜け／下抜けしたら警告
+ma_days: 25
+
+# 適時開示: 直近 disclosure_recent_days 日以内の開示があれば警告
+disclosure_recent_days: 3
