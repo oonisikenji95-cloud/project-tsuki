@@ -1,8 +1,9 @@
-"""Project 月 ダッシュボード（第1段階）。
+"""Project 月 ダッシュボード（第2段階）。
 
 朝に前日のまとめを見るための画面です。
 実戦部門・スカウト部門ごとに、監視銘柄の終値・前日比・出来高を一覧表示し、
 銘柄を選ぶと日足チャート（終値＋移動平均、出来高）を表示します。
+あわせて、銘柄ごとのニュースと適時開示（TDnet）の見出しも表示します。
 
 起動方法:
     streamlit run app/main.py
@@ -18,6 +19,9 @@ import streamlit as st
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from data import DEPARTMENTS, Stock, add_moving_averages, fetch_history, load_watchlist, summarize
+from news import NewsItem, fetch_all_news, fetch_disclosures
+
+RECENT_DAYS = 3  # この日数以内のニュース・開示に「新着」印を付ける
 
 st.set_page_config(
     page_title="Project Tsuki",
@@ -34,6 +38,19 @@ def get_all_histories(codes: tuple[str, ...]) -> dict[str, pd.DataFrame]:
     with ThreadPoolExecutor(max_workers=min(len(codes), 8)) as executor:
         results = executor.map(lambda code: fetch_history(code, period="6mo"), codes)
     return dict(zip(codes, results))
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def get_all_news(codes: tuple[str, ...]) -> dict[str, list[NewsItem] | None]:
+    """全銘柄のニュースを取得する（1時間キャッシュ）。"""
+    return fetch_all_news(codes, limit=10)
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def get_disclosures(codes: tuple[str, ...]) -> dict[str, list[NewsItem]] | None:
+    """全銘柄の適時開示を1リクエストで取得する（1時間キャッシュ）。"""
+    # 全銘柄合計の上限なので、銘柄数が増えても各銘柄分が残るよう多めに取る
+    return fetch_disclosures(codes, limit=300)
 
 
 def format_number(value, decimals=0):
@@ -108,6 +125,69 @@ def show_chart(stock: Stock, df: pd.DataFrame) -> None:
         st.bar_chart(chart_df[["Volume"]])
 
 
+def format_news_line(item: NewsItem) -> str:
+    """ニュース1件をMarkdown行にする（新着には印を付ける）。"""
+    mark = "🆕 " if item.is_recent(days=RECENT_DAYS) else ""
+    date_text = (
+        item.published_at.strftime("%Y-%m-%d %H:%M") if item.published_at else "日時不明"
+    )
+    title = item.title.replace("[", "［").replace("]", "］")
+    return f"- {mark}{date_text} [{title}]({item.url})（{item.source}）"
+
+
+def show_news_section(
+    stocks: list[Stock],
+    news_by_code: dict[str, list[NewsItem] | None],
+    disclosures_by_code: dict[str, list[NewsItem]] | None,
+) -> None:
+    """銘柄ごとのニュース・適時開示を表示する。"""
+    st.header("ニュース・適時開示")
+    st.caption(
+        f"🆕 は直近{RECENT_DAYS}日以内の新着です。"
+        "ニュースは Yahoo Finance、適時開示は TDnet（やのしんWEB-API経由）から取得しています。"
+        "リンク先の内容は未検証のため、公式情報で確認してください。"
+    )
+
+    for department, label in DEPARTMENTS.items():
+        dept_stocks = [s for s in stocks if s.department == department]
+        if not dept_stocks:
+            continue
+        st.subheader(label)
+        for stock in dept_stocks:
+            disclosures = (
+                disclosures_by_code.get(stock.code, [])
+                if disclosures_by_code is not None
+                else None
+            )
+            news = news_by_code.get(stock.code)
+            recent_count = sum(
+                1
+                for item in (disclosures or []) + (news or [])
+                if item.is_recent(days=RECENT_DAYS)
+            )
+            header = f"{stock.name}（{stock.code}）"
+            if recent_count:
+                header += f"　🆕 新着{recent_count}件"
+            with st.expander(header, expanded=recent_count > 0):
+                st.markdown("**適時開示（TDnet）**")
+                if disclosures is None:
+                    st.write("取得できませんでした。時間をおいて再度お試しください。")
+                elif not disclosures:
+                    st.write("直近の適時開示はありませんでした。")
+                else:
+                    for item in disclosures[:5]:
+                        st.markdown(format_news_line(item))
+
+                st.markdown("**ニュース**")
+                if news is None:
+                    st.write("取得できませんでした。時間をおいて再度お試しください。")
+                elif not news:
+                    st.write("直近のニュースはありませんでした。")
+                else:
+                    for item in news[:5]:
+                        st.markdown(format_news_line(item))
+
+
 def main() -> None:
     st.title("🌙 Project Tsuki")
     st.subheader("株式投資・分析ダッシュボード（前日のまとめ）")
@@ -159,7 +239,13 @@ def main() -> None:
     selected = stocks[labels.index(selected_label)]
     show_chart(selected, histories.get(selected.code, pd.DataFrame()))
 
-    st.caption("Project Tsuki - 第1段階（監視銘柄の前日まとめ）")
+    codes = tuple(stock.code for stock in stocks)
+    with st.spinner("ニュース・適時開示を取得しています…"):
+        news_by_code = get_all_news(codes)
+        disclosures_by_code = get_disclosures(codes)
+    show_news_section(stocks, news_by_code, disclosures_by_code)
+
+    st.caption("Project Tsuki - 第2段階（前日まとめ＋ニュース・適時開示）")
 
 
 if __name__ == "__main__":
