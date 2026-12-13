@@ -1,0 +1,44 @@
+# Project 月 売買シグナル（参考判定）のしきい値設定
+# これは発注機能ではありません。判定と根拠を表示するだけです。
+# ※このリポジトリは公開設定です。個人情報やトークンは書かないでください。
+
+# スコア（-100〜100）による判定境界
+# buy_score以上: 買い候補（実戦部門では買い増し候補）
+# hold_score以上: 保有継続寄り
+# caution_scoreより上: 様子見
+# sell_scoreより上: 注意
+# sell_score以下: 売却検討（スカウト部門では見送り検討）
+buy_score: 35
+hold_score: 10
+caution_score: -10
+sell_score: -35
+
+# 移動平均線
+ma_short_days: 25
+ma_long_days: 75
+
+# RSI
+rsi_period: 14
+rsi_overbought: 75
+rsi_oversold: 30
+
+# 出来高: 最新日が直近 volume_average_days 日平均の
+# volume_surge_ratio 倍以上なら、値動きの裏付けとして加点・減点
+volume_average_days: 20
+volume_surge_ratio: 1.5
+
+# 直近 breakout_days 日の高値・安値を終値で更新したら加点・減点
+breakout_days: 20
+
+# 直近 drawdown_days 日高値から drawdown_warn_pct %以上下落していたら減点
+drawdown_days: 60
+drawdown_warn_pct: 15
+
+# 前日比の絶対値が large_move_pct %以上なら大きな値動きとして扱う
+large_move_pct: 5
+
+# 適時開示は内容を自動判定できないため点数に入れず、
+# 直近 disclosure_recent_days 日以内なら「内容確認が必要」と表示する。
+# 安全装置として、開示直後は買い候補判定を保留し、
+# 開示と急落が重なった場合は判定を注意以下に制限する
+disclosure_recent_days: 3

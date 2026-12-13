@@ -73,6 +73,8 @@ def test_build_report_contains_sections():
     assert "朝のまとめ" in text
     assert "2026-12-11" in text  # 終値の日付
     assert "## ⚠️ 警告" in text
+    assert "## 🧭 売買シグナル（参考）" in text
+    assert "発注は行いません" in text
     assert "実戦銘柄（1111／実戦部門）" in text
     assert "⚠️ 実戦銘柄" in text  # 一覧でも警告銘柄が目立つ
     assert "1,060" in text
