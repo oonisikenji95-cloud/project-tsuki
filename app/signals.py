@@ -370,6 +370,8 @@ def evaluate_signal(
     ]
 
     score = max(-100, min(100, sum(points for points, _ in scored_reasons)))
+    # 安全装置を適用する前の素スコア。しきい値の感度分析で使う
+    metrics["raw_score"] = score
 
     # --- イベント直後の安全装置 ---
     # 決算などで急落した直後は、過去の上昇トレンドが残っていても
@@ -392,6 +394,7 @@ def evaluate_signal(
         score = config.buy_score - 1
         safety_notes.append("急騰直後の追い買いを避けるため、買い候補判定を保留")
 
+    metrics["safety_cap_applied"] = bool(safety_notes)
     action = _action_for_score(score, config)
 
     positive_points = sum(points for points, _ in scored_reasons if points > 0)

@@ -21,9 +21,16 @@ import streamlit as st
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from alerts import Alert, evaluate_all_alerts, load_alert_config
-from backtest import build_markdown, load_backtest_config, run_backtest
+from backtest import (
+    build_markdown as build_backtest_markdown,
+)
+from backtest import load_backtest_config, run_backtest
 from data import DEPARTMENTS, Stock, add_moving_averages, fetch_history, load_watchlist, summarize
 from news import NewsItem, fetch_all_news, fetch_disclosures
+from sensitivity import (
+    build_markdown as build_sensitivity_markdown,
+)
+from sensitivity import run_sensitivity
 from signals import Signal, evaluate_all_signals, load_signal_config
 
 RECENT_DAYS = 3  # この日数以内のニュース・開示に「新着」印を付ける
@@ -191,8 +198,14 @@ def show_backtest_section(stocks: list[Stock]) -> None:
         f"{config.transaction_cost_bps:.0f}bpsを想定します。"
         "計算に少し時間がかかるため、ボタンを押したときだけ実行します。"
     )
-    if st.button("バックテストを実行"):
-        codes = tuple(stock.code for stock in stocks)
+    codes = tuple(stock.code for stock in stocks)
+    backtest_col, sensitivity_col = st.columns(2)
+    with backtest_col:
+        run_backtest_clicked = st.button("バックテストを実行")
+    with sensitivity_col:
+        run_sensitivity_clicked = st.button("しきい値感度を調べる")
+
+    if run_backtest_clicked:
         with st.spinner("バックテストを実行しています…"):
             histories = get_backtest_histories(codes, config.period)
             result = run_backtest(
@@ -201,13 +214,37 @@ def show_backtest_section(stocks: list[Stock]) -> None:
                 config=config,
                 signal_config=load_signal_config(),
             )
-            st.session_state["backtest_markdown"] = build_markdown(result, stocks)
+            st.session_state["backtest_markdown"] = build_backtest_markdown(
+                result, stocks
+            )
+
+    if run_sensitivity_clicked:
+        with st.spinner("しきい値感度を調べています…"):
+            histories = get_backtest_histories(codes, config.period)
+            result = run_sensitivity(
+                stocks,
+                histories,
+                config=config,
+                signal_config=load_signal_config(),
+            )
+            st.session_state["sensitivity_markdown"] = (
+                build_sensitivity_markdown(result, stocks)
+            )
 
     markdown = st.session_state.get("backtest_markdown")
     if markdown:
         st.markdown(markdown)
     else:
         st.info("まだ実行していません。コマンドでは `python -m app.backtest` でも実行できます。")
+
+    sensitivity_markdown = st.session_state.get("sensitivity_markdown")
+    if sensitivity_markdown:
+        st.markdown(sensitivity_markdown)
+    else:
+        st.info(
+            "感度分析はまだ実行していません。"
+            "コマンドでは `python -m app.sensitivity` でも実行できます。"
+        )
 
 
 def show_chart(stock: Stock, df: pd.DataFrame) -> None:

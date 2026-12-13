@@ -77,6 +77,8 @@ class SignalObservation:
     label: str
     score: int
     forward_returns: dict[int, float] = field(default_factory=dict)
+    raw_score: int | None = None
+    change_pct: float | None = None
 
 
 @dataclass
@@ -369,6 +371,10 @@ def generate_observations(
                 label=signal.label,
                 score=signal.score,
                 forward_returns=forward_returns,
+                raw_score=getattr(signal, "metrics", {}).get(
+                    "raw_score", signal.score
+                ),
+                change_pct=getattr(signal, "metrics", {}).get("change_pct"),
             )
         )
     return observations
@@ -523,6 +529,7 @@ def simulate_strategy(
     df: pd.DataFrame,
     observations: list[SignalObservation],
     config: BacktestConfig | None = None,
+    already_cleaned: bool = False,
 ) -> StrategyResult:
     """シグナルに従う簡易ストラテジーをシミュレーションする。
 
@@ -533,7 +540,8 @@ def simulate_strategy(
     - 保有状態が変わるたびに売買コストを差し引く
     """
     config = config or BacktestConfig()
-    df = _clean_history(df)
+    if not already_cleaned:
+        df = _clean_history(df)
     if len(df) <= config.warmup_days or not observations:
         return _strategy_metrics(
             stock.code,
@@ -619,7 +627,7 @@ def simulate_strategy(
     )
 
 
-def _portfolio_result(strategy_results: list[StrategyResult]) -> StrategyResult | None:
+def portfolio_result(strategy_results: list[StrategyResult]) -> StrategyResult | None:
     """全銘柄を日次で等ウェイト平均した参考ポートフォリオを作る。"""
     usable = [result for result in strategy_results if not result.daily_returns.empty]
     if not usable:
@@ -693,7 +701,7 @@ def run_backtest(
         observations=observations,
         event_summaries=summarize_events(observations, config.horizons),
         strategy_results=strategy_results,
-        portfolio_result=_portfolio_result(strategy_results),
+        portfolio_result=portfolio_result(strategy_results),
         correlations=score_correlations(observations, config.horizons),
         data_ranges=data_ranges,
         data_quality_notes=data_quality_notes,
