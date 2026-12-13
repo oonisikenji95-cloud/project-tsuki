@@ -47,6 +47,13 @@ def downtrend_df():
     return make_df(closes, volumes)
 
 
+def strong_uptrend_drop_df():
+    # 強い上昇トレンドのまま最終日だけ8%下落する系列
+    closes = [1000 * (1.01**i) for i in range(120)]
+    closes[-1] = closes[-2] * 0.92
+    return make_df(closes, [10000] * 120)
+
+
 def test_uptrend_is_buy_or_hold_with_reasons():
     signal = evaluate_signal(STOCK, uptrend_df(), now=NOW)
 
@@ -104,10 +111,7 @@ def test_recent_disclosure_caps_buy_signal_until_reviewed():
 
 
 def test_large_drop_caps_buy_signal_even_in_uptrend():
-    df = uptrend_df()
-    df.iloc[-1, df.columns.get_loc("Close")] = df["Close"].iloc[-2] * 0.92
-    df.iloc[-1, df.columns.get_loc("High")] = df["Close"].iloc[-1] * 1.01
-    df.iloc[-1, df.columns.get_loc("Low")] = df["Close"].iloc[-1] * 0.99
+    df = strong_uptrend_drop_df()
 
     signal = evaluate_signal(STOCK, df, disclosures=[], now=NOW)
 
@@ -118,10 +122,7 @@ def test_large_drop_caps_buy_signal_even_in_uptrend():
 
 
 def test_large_drop_with_disclosure_is_caution_or_worse():
-    df = uptrend_df()
-    df.iloc[-1, df.columns.get_loc("Close")] = df["Close"].iloc[-2] * 0.92
-    df.iloc[-1, df.columns.get_loc("High")] = df["Close"].iloc[-1] * 1.01
-    df.iloc[-1, df.columns.get_loc("Low")] = df["Close"].iloc[-1] * 0.99
+    df = strong_uptrend_drop_df()
     disclosure = SimpleNamespace(
         title="決算短信",
         published_at=NOW - timedelta(days=1),

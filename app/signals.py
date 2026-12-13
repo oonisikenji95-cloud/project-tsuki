@@ -378,13 +378,13 @@ def evaluate_signal(
     if change_pct <= -large_move and recent_disclosures:
         if score > config.caution_score:
             score = config.caution_score
-        safety_notes.append(
-            "適時開示と急落が重なっているため、内容確認まで判定を注意以下に制限"
-        )
+            safety_notes.append(
+                "適時開示と急落が重なっているため、内容確認まで判定を注意以下に制限"
+            )
     elif change_pct <= -large_move:
         if score > config.hold_score - 1:
             score = config.hold_score - 1
-        safety_notes.append("急落直後のため、買い判定を保留して様子見以下に制限")
+            safety_notes.append("急落直後のため、買い判定を保留して様子見以下に制限")
     elif recent_disclosures and score >= config.buy_score:
         score = config.buy_score - 1
         safety_notes.append("適時開示の内容確認まで、買い候補判定を保留")
