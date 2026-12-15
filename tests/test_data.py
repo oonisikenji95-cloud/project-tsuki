@@ -54,8 +54,8 @@ def test_load_watchlist_departments():
     ]
     # スカウト部門は一旦リセットして空
     assert scout == []
-    # 1579 はETF（日経平均ダブルインバース）、NVDA は米国株
-    assert any(s.name == "日経平均ダブルインバース" and s.code == "1579" for s in jissen)
+    # 1579 はETF（日経平均ブル2倍）、NVDA は米国株
+    assert any(s.name == "日経平均ブル2倍" and s.code == "1579" for s in jissen)
     assert any(s.name == "エヌビディア" and s.code == "NVDA" for s in jissen)
 
 

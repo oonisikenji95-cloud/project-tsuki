@@ -429,6 +429,12 @@ def evaluate_signal(
             "インバース型のため、この判定が強いほど日経平均は弱い局面を示します"
         )
 
+    if "ブル2倍" in stock.name or "レバレッジ" in stock.name:
+        notes.append(
+            "日経平均の日次変動率の2倍を目指すレバレッジ型ETFのため、"
+            "長期では日経平均の2倍の値動きにはなりません"
+        )
+
     return Signal(
         code=stock.code,
         name=stock.name,

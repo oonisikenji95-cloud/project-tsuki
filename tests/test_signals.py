@@ -145,11 +145,20 @@ def test_scout_labels_differ_from_jissen():
 
 def test_inverse_etf_note():
     inverse = Stock(
-        name="日経平均ダブルインバース", code="1579", department="jissen"
+        name="日経平均ダブルインバース", code="1357", department="jissen"
     )
     signal = evaluate_signal(inverse, uptrend_df(), now=NOW)
 
     assert any("インバース型" in reason for reason in signal.reasons)
+
+
+def test_leveraged_etf_note():
+    leveraged = Stock(
+        name="日経平均ブル2倍", code="1579", department="jissen"
+    )
+    signal = evaluate_signal(leveraged, uptrend_df(), now=NOW)
+
+    assert any("レバレッジ型ETF" in reason for reason in signal.reasons)
 
 
 def test_load_signal_config(tmp_path):
