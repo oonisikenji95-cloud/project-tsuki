@@ -50,12 +50,12 @@ def test_load_watchlist_departments():
     scout = [s for s in stocks if s.department == "scout"]
 
     assert [s.code for s in jissen] == [
-        "446A", "6532", "3778", "4755", "7011", "7012", "9984", "NVDA",
+        "446A", "3778", "4755", "7011", "7012", "9984", "NVDA",
     ]
     # スカウト部門は一旦リセットして空
     assert scout == []
-    # 売却済みの1579は監視対象に含めない。NVDA は米国株
-    assert all(s.code != "1579" for s in jissen)
+    # 売却・返済済みの1579と6532は監視対象に含めない。NVDA は米国株
+    assert all(s.code not in {"1579", "6532"} for s in jissen)
     assert any(s.name == "エヌビディア" and s.code == "NVDA" for s in jissen)
 
 
